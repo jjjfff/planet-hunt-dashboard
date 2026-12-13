@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Planet hunt monitor</title>
+<meta name="claude:search" content="A live monitoring page for an automated exoplanet transit search over TESS light curves. It shows a sky map of searched stars, the signal funnel from detections to candidates, rejection reasons, throughput, distributions of signal properties and a ranked candidate table. Dark observatory look, like a mission control dashboard.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#f6f5f1,#0c0f14);--panel:light-dark(#ffffff,#141922);--ink:light-dark(#141821,#ecebe6);--mute:light-dark(#5d6573,#8d96a6);
+--line:light-dark(#e2e0d8,#232a36);--acc:light-dark(#0f8f84,#5fd3c6);--warm:light-dark(#c2410c,#ff9b6b);--gold:light-dark(#a16207,#f2c14e);--dim:light-dark(#c9ccd3,#39424f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Space Grotesk",Inter,sans-serif;margin:0;line-height:1.08}
+h1{font-size:clamp(30px,4.6vw,50px);font-weight:700;max-width:22ch}
+h2{font-size:22px;font-weight:600;margin-bottom:4px}
+.sub{color:var(--mute);font-size:14px}
+.wrap{max-width:1240px;margin:0 auto;padding:0 20px}
+header{background:#0c0f14;color:#ecebe6;padding:28px 0 0}
+:root[data-theme=light] header,header{--mute:#8d96a6}
+.hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr);gap:28px;align-items:center}
+@media(max-width:860px){.hero{grid-template-columns:minmax(0,1fr)}}
+.status{display:inline-flex;gap:8px;align-items:center;font-size:14px;color:#8d96a6;margin-bottom:14px}
+.dot{width:9px;height:9px;border-radius:50%;background:#5fd3c6;box-shadow:0 0 0 0 #5fd3c6;animation:p 2s infinite}
+.dot.off{background:#8d96a6;animation:none}
+@keyframes p{0%{box-shadow:0 0 0 0 #5fd3c666}70%{box-shadow:0 0 0 10px #5fd3c600}}
+@media(prefers-reduced-motion:reduce){.dot{animation:none}}
+.lede{color:#c5c9d1;margin:14px 0 0;max-width:46ch}
+.prog{height:8px;background:#232a36;border-radius:4px;margin:18px 0 6px;overflow:hidden}
+.prog i{display:block;height:100%;background:#5fd3c6;border-radius:4px;transition:width .6s}
+#sky{width:100%;height:auto;display:block}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));border-top:1px solid #232a36;margin-top:22px}
+.kpi{padding:16px 10px 18px 4px;border-bottom:1px solid #232a36}
+.kpi b{display:block;font:600 30px/1.1 "Space Grotesk",sans-serif;color:#ecebe6}
+.kpi span{font-size:13px;color:#8d96a6}
+.kpi.hl b{color:#5fd3c6}
+section{padding:34px 0 6px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr));gap:18px;margin-top:14px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:18px}
+.card h3{font-size:16px;font-weight:600;margin-bottom:2px}
+.row{display:grid;grid-template-columns:minmax(0,11em) minmax(0,1fr) 4.5em;gap:10px;align-items:center;font-size:14px;padding:5px 0}
+.bar{height:20px;background:var(--line);border-radius:3px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--acc)}
+.bar.w i{background:var(--warm)}
+.n{text-align:right;font-variant-numeric:tabular-nums}
+.funnel .row{grid-template-columns:minmax(0,13em) minmax(0,1fr) 5.5em}
+svg text{fill:var(--mute);font:11px Inter,sans-serif}
+.chart{width:100%;height:180px;display:block}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}
+th{color:var(--mute);font-weight:500;font-size:13px}
+.scroll{overflow-x:auto}
+.tag{display:inline-block;padding:1px 8px;border-radius:10px;font-size:12px;background:var(--line)}
+.empty{color:var(--mute);font-size:14px;padding:10px 0}
+.tip{position:fixed;pointer-events:none;background:var(--ink);color:var(--bg);font-size:12px;padding:5px 8px;border-radius:5px;display:none;z-index:9}
+footer{color:var(--mute);font-size:13px;padding:30px 0 40px}
+.legend{display:flex;gap:16px;flex-wrap:wrap;font-size:13px;color:#8d96a6;margin-top:6px}
+.legend i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px;vertical-align:middle}
+@media(max-width:600px){table{font-size:13px}.row{grid-template-columns:minmax(0,8em) minmax(0,1fr) 4em}.funnel .row{grid-template-columns:minmax(0,9em) minmax(0,1fr) 4.5em}}
+</style>
+</head>
+<body>
+<header>
+ <div class="wrap">
+  <div class="hero">
+   <div>
+    <div class="status"><span class="dot" id="dot"></span><span id="state">Loading run data…</span></div>
+    <h1 id="headline">Searching TESS for new planets</h1>
+    <p class="lede" id="lede">Every star's light curves are pulled from NASA's public TESS archive, cleaned, searched for repeating and single dips, then vetted automatically. Only the strongest survivors go to review.</p>
+    <div class="prog"><i id="progbar" style="width:0"></i></div>
+    <div class="sub" id="progtxt"></div>
+   </div>
+   <div>
+    <svg id="sky" viewBox="0 0 720 380" role="img" aria-label="Sky map of searched stars"></svg>
+    <div class="legend"><span><i style="background:#5fd3c6"></i>searched</span><span><i style="background:#f2c14e"></i>has a candidate</span><span><i style="background:#ff9b6b"></i>failed</span><span><i style="background:#39424f"></i>queued</span><span>dashed line: ecliptic</span></div>
+   </div>
+  </div>
+  <div class="kpis" id="kpis"></div>
+ </div>
+</header>
+
+<main class="wrap">
+ <section id="funnel-s">
+  <h2>From stars to candidates</h2>
+  <div class="sub">Each stage throws out the signals that fail its tests. Bars are on a log scale.</div>
+  <div class="grid">
+   <div class="card funnel" id="funnel"></div>
+   <div class="card"><h3>Why signals were rejected</h3><div class="sub">New signals failing per-star vetting (a signal can fail several tests)</div><div id="rej"></div>
+    <h3 style="margin-top:16px">Cross-star checks</h3><div class="sub">Signals that passed per-star vetting but fail when compared across all stars</div><div id="rejb"></div></div>
+  </div>
+ </section>
+
+ <section id="cands-s">
+  <h2>Ranked for review</h2>
+  <div class="sub">Signals that passed every automatic check, ranked by strength and cleanliness. These go to AI and then human review.</div>
+  <div class="card scroll" style="margin-top:14px" id="cands"></div>
+ </section>
+
+ <section id="dist-s">
+  <h2>What the search is finding</h2>
+  <div class="sub">All detected signals in grey, survivors of vetting in colour.</div>
+  <div class="grid" id="dists"></div>
+ </section>
+
+ <section id="ops-s">
+  <h2>How the run is going</h2>
+  <div class="grid">
+   <div class="card"><h3>Stars finished per 10 minutes</h3><svg class="chart" id="tl"></svg></div>
+   <div class="card"><h3>Where the time goes</h3><div class="sub">Mean seconds per star, by stage</div><div id="stages"></div></div>
+   <div class="card"><h3>Noise vs brightness</h3><div class="sub">Scatter of each cleaned light curve (ppm) against TESS magnitude</div><svg class="chart" id="noise" style="height:220px"></svg></div>
+   <div class="card"><h3>Data products used</h3><div class="sub">Sectors by source, best available per sector</div><div id="prods"></div>
+    <h3 style="margin-top:16px">Failures</h3><div id="errs"></div></div>
+  </div>
+  <div class="card scroll" style="margin-top:18px"><h3>By target type</h3><div id="strat"></div></div>
+  <div class="card scroll" style="margin-top:18px"><h3>Workers</h3><div id="workers"></div></div>
+ </section>
+ <footer id="foot"></footer>
+</main>
+<div class="tip" id="tip"></div>
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt=n=>n==null?'—':n>=1e6?(n/1e6).toFixed(1)+'M':n>=1e4?(n/1e3).toFixed(0)+'k':n>=1e3?(n/1e3).toFixed(1)+'k':(+n).toLocaleString();
+const SN={mdwarf:'M dwarfs',deep:'Deep FGK (15+ sectors)',extra:'Known-planet hosts'};
+const RN={oddeven:'Odd/even depths differ',secondary:'Secondary eclipse',v:'V-shaped (grazing)',dominance:'One transit dominates / on gaps',centroid:'Star image shifts in transit',radius:'Too big for a planet',duration:'Too long for this star',short_duration:'Too short for this star',variability:'Matches starspot period',systematic_period:'TESS orbit alias',local_systematics:'Sits on raw-flux swings',diffimg_offset:'Difference image offset',depth_outlier:'One transit far deeper than the rest',systematic_epoch:'Same time as dips on other stars',flooded_star:'Star flooded with dips',weak_single:'Single dip SNR < 9',no_depth:'No measurable depth'};
+const tip=$('tip');
+function showTip(e,t){tip.textContent=t;tip.style.display='block';tip.style.left=Math.min(e.clientX+12,innerWidth-200)+'px';tip.style.top=(e.clientY+12)+'px'}
+document.addEventListener('pointerover',e=>{const t=e.target.closest('[data-t]');if(t)showTip(e,t.dataset.t);else tip.style.display='none'});
+document.addEventListener('pointermove',e=>{if(tip.style.display==='block')showTip(e,tip.textContent)});
+let S=null;
+
+function bars(el,items,{warm=false,log=false,max=null}={}){
+ if(!items.length){el.innerHTML='<div class="empty">Nothing yet</div>';return}
+ const m=max??Math.max(...items.map(d=>d.n),1);
+ const w=v=>log?(v>0?Math.log10(v+1)/Math.log10(m+1)*100:0):v/m*100;
+ el.innerHTML+=items.map(d=>`<div class="row"><span>${esc(d.label)}</span><div class="bar ${warm?'w':''}"><i style="width:${w(d.n).toFixed(1)}%"></i></div><span class="n">${fmt(d.n)}</span></div>`).join('');
+}
+
+// Hammer-Aitoff sky projection centred on RA 180
+function proj(ra,dec,W,H){let l=(ra>180?ra-360:ra)*Math.PI/180;l=-l;const b=dec*Math.PI/180;const z=Math.sqrt(1+Math.cos(b)*Math.cos(l/2));const x=2*Math.SQRT2*Math.cos(b)*Math.sin(l/2)/z,y=Math.SQRT2*Math.sin(b)/z;return[W/2+x/(2*Math.SQRT2)*(W/2-6),H/2-y/Math.SQRT2*(H/2-6)]}
+function sky(){
+ const W=720,H=380,svg=$('sky');let g='';
+ g+=`<ellipse cx="${W/2}" cy="${H/2}" rx="${W/2-6}" ry="${H/2-6}" fill="#121722" stroke="#2a3342"/>`;
+ for(const d of[-60,-30,0,30,60]){let p=[];for(let r=0;r<=360;r+=5)p.push(proj(r,d,W,H));g+=`<polyline points="${p.map(q=>q.join(',')).join(' ')}" fill="none" stroke="#1d2531"/>`}
+ for(const r of[0,60,120,240,300]){let p=[];for(let d=-90;d<=90;d+=5)p.push(proj(r,d,W,H));g+=`<polyline points="${p.map(q=>q.join(',')).join(' ')}" fill="none" stroke="#1d2531"/>`}
+ // ecliptic
+ let e=[];for(let L=0;L<=360;L+=3){const l=L*Math.PI/180,eps=23.44*Math.PI/180;const ra=(Math.atan2(Math.sin(l)*Math.cos(eps),Math.cos(l))*180/Math.PI+360)%360,dec=Math.asin(Math.sin(l)*Math.sin(eps))*180/Math.PI;e.push(proj(ra,dec,W,H))}
+ e.sort((a,b)=>a[0]-b[0]);g+=`<polyline points="${e.map(q=>q.join(',')).join(' ')}" fill="none" stroke="#5a6475" stroke-dasharray="4 4"/>`;
+ for(const p of(S.sky_pending||[])){const[x,y]=proj(p[0],p[1],W,H);g+=`<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="1.6" fill="#39424f"/>`}
+ const col=s=>s.n_pass>0?'#f2c14e':s.status==='ok'?'#5fd3c6':s.status==='no_data'?'#8d96a6':'#ff9b6b';
+ const pts=[...(S.sky||[])].sort((a,b)=>(a.n_pass>0)-(b.n_pass>0));
+ for(const s of pts){if(s.ra==null)continue;const[x,y]=proj(s.ra,s.dec,W,H);g+=`<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${s.n_pass>0?3.2:2}" fill="${col(s)}" opacity=".9" data-t="${s.tic!=null?'TIC '+esc(s.tic)+' · ':''}${esc(SN[s.strategy]||s.strategy)} · ${esc(s.status)}${s.n_pass?` · ${s.n_pass} candidate signal(s)`:''}"/>`}
+ g+=`<text x="${W/2}" y="${H-2}" text-anchor="middle" style="fill:#5a6475">equatorial coordinates, RA 180° at centre</text>`;
+ svg.innerHTML=g;
+}
+
+function hist(el,h,h2,{xlab,fmtx}){
+ const W=el.clientWidth||360,H=el.clientHeight||180,pl=34,pb=24,pt=8;
+ if(!h||!h.counts||!h.n){el.innerHTML=`<text x="10" y="40">No signals yet</text>`;return}
+ const n=h.counts.length,m=Math.max(...h.counts,1),bw=(W-pl-6)/n;let g='';
+ const y=v=>H-pb-(v/m)*(H-pb-pt);
+ for(let i=0;i<n;i++){const v=h.counts[i],lo=h.edges[i],hi=h.edges[i+1];const a=h.log?10**lo:lo,b=h.log?10**hi:hi;
+  const v2=h2?h2.counts[i]:0;
+  g+=`<rect x="${(pl+i*bw+1).toFixed(1)}" y="${y(v).toFixed(1)}" width="${Math.max(bw-2,1).toFixed(1)}" height="${(H-pb-y(v)).toFixed(1)}" fill="var(--dim)" data-t="${fmtx(a)}–${fmtx(b)}: ${v}${h2?` (${v2} survived)`:''}"/>`;
+  if(v2)g+=`<rect x="${(pl+i*bw+1).toFixed(1)}" y="${y(v2).toFixed(1)}" width="${Math.max(bw-2,1).toFixed(1)}" height="${(H-pb-y(v2)).toFixed(1)}" fill="var(--acc)" data-t="${fmtx(a)}–${fmtx(b)}: ${v2} survived of ${v}"/>`}
+ const ticks=[0,Math.floor(n/2),n];for(const i of ticks){const e=h.edges[i];const v=h.log?10**e:e;g+=`<text x="${pl+i*bw}" y="${H-8}" text-anchor="${i===0?'start':i===n?'end':'middle'}">${fmtx(v)}</text>`}
+ g+=`<text x="${pl-4}" y="${pt+8}" text-anchor="end">${m}</text><text x="${pl-4}" y="${H-pb}" text-anchor="end">0</text>`;
+ g+=`<text x="${W-4}" y="${pt+8}" text-anchor="end">${esc(xlab)}</text>`;
+ el.innerHTML=g;
+}
+const f1=v=>v>=100?v.toFixed(0):v>=10?v.toFixed(0):v.toFixed(1);
+
+function noise(){
+ const el=$('noise'),W=el.clientWidth||360,H=el.clientHeight||220,pl=40,pb=24;const d=S.noise||[];
+ if(!d.length){el.innerHTML='<text x="10" y="40">No light curves yet</text>';return}
+ const xs=[8,14.5],ly=[1.5,4.5];const X=v=>pl+(v-xs[0])/(xs[1]-xs[0])*(W-pl-8),Y=v=>H-pb-(Math.log10(Math.max(v,30))-ly[0])/(ly[1]-ly[0])*(H-pb-8);
+ const C={mdwarf:'var(--acc)',deep:'var(--gold)',extra:'var(--warm)'};let g='';
+ for(const v of[100,1000,10000]){g+=`<line x1="${pl}" x2="${W-8}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)"/><text x="${pl-4}" y="${Y(v)+4}" text-anchor="end">${fmt(v)}</text>`}
+ for(const t of[9,11,13]){g+=`<text x="${X(t)}" y="${H-6}" text-anchor="middle">T=${t}</text>`}
+ for(const p of d){g+=`<circle cx="${X(p.tmag).toFixed(1)}" cy="${Y(p.cdpp_ppm).toFixed(1)}" r="2" fill="${C[p.strategy]||'var(--mute)'}" opacity=".7"/>`}
+ el.innerHTML=g;
+}
+function timeline(){
+ const el=$('tl'),W=el.clientWidth||360,H=el.clientHeight||180,pb=22,pl=28;const t=S.timeline;if(!t||!t.counts.length){el.innerHTML='';return}
+ const c=t.counts.slice(-144),n=c.length,m=Math.max(...c,1),bw=(W-pl-4)/n;let g='';
+ c.forEach((v,i)=>{const h=v/m*(H-pb-8);const ts=new Date((t.t0+(t.counts.length-n+i)*t.step_s)*1000);g+=`<rect x="${(pl+i*bw).toFixed(1)}" y="${(H-pb-h).toFixed(1)}" width="${Math.max(bw-1,1).toFixed(1)}" height="${h.toFixed(1)}" fill="var(--acc)" data-t="${ts.toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})}: ${v} stars"/>`});
+ const lab=i=>new Date((t.t0+(t.counts.length-n+i)*t.step_s)*1000).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'});
+ g+=`<text x="${pl}" y="${H-6}">${lab(0)}</text><text x="${W-4}" y="${H-6}" text-anchor="end">${lab(n-1)}</text><text x="${pl-4}" y="14" text-anchor="end">${m}</text>`;
+ el.innerHTML=g;
+}
+
+function render(){
+ const s=S.summary||{};const run=S.run||{};
+ const age=(Date.now()/1000-S.generated)/60;
+ const live=(s.active_workers||0)>0;
+ $('dot').className='dot'+(live?'':' off');
+ $('state').textContent=(live?`Running · ${s.active_workers} workers · `:(s.processed>=s.targets?'Run complete · ':'Paused · '))+`updated ${age<1?'just now':Math.round(age)+' min ago'} (${new Date(S.generated*1000).toLocaleString([], {dateStyle:'medium',timeStyle:'short'})})`;
+ const pct=s.targets?s.processed/s.targets*100:0;
+ $('headline').textContent=s.processed?`${fmt(s.processed)} stars searched, ${s.for_review||0} signal${s.for_review===1?'':'s'} worth a closer look`:'Searching TESS for new planets';
+ $('progbar').style.width=pct.toFixed(1)+'%';
+ $('progtxt').textContent=`${run.run_name||''}: ${fmt(s.processed)} of ${fmt(s.targets)} stars (${pct.toFixed(0)}%)`+(s.eta_h&&s.processed<s.targets?` · about ${s.eta_h<1?Math.round(s.eta_h*60)+' min':s.eta_h.toFixed(1)+' h'} to go`:'');
+ const K=[['Stars searched',s.ok],['Sectors analysed',s.sectors],['Data points',s.points],['Downloaded',s.gb_downloaded!=null?s.gb_downloaded+' GB':null],['Stars per hour',s.stars_per_hour],['Signals detected',s.signals],['Known signals matched',s.known_recovered],['For review',s.for_review,1]];
+ $('kpis').innerHTML=K.map(k=>`<div class="kpi ${k[2]?'hl':''}"><b>${typeof k[1]==='string'?esc(k[1]):fmt(k[1])}</b><span>${k[0]}</span></div>`).join('');
+ sky();
+ const F=S.funnel||[];const fm=Math.max(...F.map(d=>d.n),1);
+ $('funnel').innerHTML='<h3>Signal funnel</h3><div class="sub">Counts at each stage</div>';bars($('funnel'),F.map(d=>({label:d.stage,n:d.n})),{log:true,max:fm});
+ $('rej').innerHTML='';bars($('rej'),(S.rejections||[]).map(d=>({label:RN[d.reason]||d.reason,n:d.n})),{warm:true});
+ $('rejb').innerHTML='';bars($('rejb'),(S.rejections_batch||[]).map(d=>({label:RN[d.reason]||d.reason,n:d.n})),{warm:true});
+ const C=S.candidates||[];
+ const showTic=C.some(c=>c.tic!=null);
+ $('cands').innerHTML=C.length?`<table class="stack"><thead><tr><th>Rank</th>${showTic?'<th>TIC</th>':''}<th>Type</th><th>Kind</th><th>Period (d)</th><th>Depth (ppm)</th><th>SNR</th><th>Radius (R⊕)</th><th>Transits</th><th>Tmag</th><th>Score</th></tr></thead><tbody>${C.map((c,i)=>`<tr><td>${i+1}</td>${showTic?`<td>${esc(c.tic)}</td>`:''}<td>${esc(SN[c.strategy]||c.strategy)}</td><td><span class="tag">${esc(c.kind)}</span></td><td>${c.period!=null?(+c.period).toFixed(4):'—'}</td><td>${c.depth!=null?Math.round(c.depth*1e6):'—'}</td><td>${c.snr!=null?(+c.snr).toFixed(1):'—'}</td><td>${c.rp_earth!=null?(+c.rp_earth).toFixed(1):'—'}</td><td>${c.n_observed??'—'}</td><td>${c.tmag!=null?(+c.tmag).toFixed(1):'—'}</td><td>${esc(c.score)}</td></tr>`).join('')}</tbody></table>`:'<div class="empty">No signal has passed every check yet. That is normal early in a run.</div>';
+ const D=S.dist||{};const specs=[['snr','snr_survivors','Signal-to-noise','SNR',f1],['period','period_survivors','Period','days',f1],['depth_ppm',null,'Depth','ppm',v=>fmt(Math.round(v))],['rp_earth',null,'Implied planet radius','Earth radii',f1],['n_sectors',null,'Sectors per star','sectors',v=>v.toFixed(0)],['star_seconds',null,'Time per star','seconds',f1]];
+ $('dists').innerHTML=specs.map(p=>`<div class="card"><h3>${p[2]}</h3><div class="sub">${D[p[0]]?D[p[0]].n.toLocaleString():0} ${p[0]==='n_sectors'||p[0]==='star_seconds'?'stars':'signals'}</div><svg class="chart" id="h_${p[0]}"></svg></div>`).join('');
+ for(const p of specs)hist($('h_'+p[0]),D[p[0]],p[1]?D[p[1]]:null,{xlab:p[3],fmtx:p[4]});
+ timeline();noise();
+ const st=S.stage_seconds_mean||{};const SL={fetch:'Download',detrend:'Clean / detrend',bls:'Periodic search (BLS)',singles:'Single-dip search',redetrend:'Re-clean with transits masked',vet:'Vetting'};
+ $('stages').innerHTML='';bars($('stages'),Object.entries(st).map(([k,v])=>({label:SL[k]||k,n:v})));
+ $('stages').querySelectorAll('.n').forEach((e,i)=>e.textContent=Object.values(st)[i].toFixed(1)+' s');
+ $('prods').innerHTML='';bars($('prods'),Object.entries(S.products||{}).map(([k,v])=>({label:{SPOC:'SPOC 2-min',"TESS-SPOC":'TESS-SPOC FFI',QLP:'QLP FFI'}[k]||k,n:v})));
+ $('errs').innerHTML=`<div class="sub">${fmt(s.no_data)} with no usable data, ${fmt(s.errors)} errors</div>`;bars($('errs'),(S.errors||[]).map(d=>({label:d.error,n:d.n})),{warm:true});
+ $('strat').innerHTML=`<table class="stack"><thead><tr><th>Type</th><th>Targets</th><th>Searched</th><th>Median sectors</th><th>Signals</th><th>Survivors</th></tr></thead><tbody>${(S.by_strategy||[]).map(r=>`<tr><td>${esc(SN[r.strategy]||r.strategy)}</td><td>${fmt(r.targets)}</td><td>${fmt(r.processed)}</td><td>${r.median_sectors}</td><td>${fmt(r.signals)}</td><td>${fmt(r.pass_new)}</td></tr>`).join('')}</tbody></table>`;
+ const Wk=S.workers||[];
+ $('workers').innerHTML=Wk.length?`<table class="stack"><thead><tr><th>Worker</th><th>State</th><th>Chunk</th><th>Progress</th><th>Stars done</th><th>Last seen</th></tr></thead><tbody>${Wk.map(w=>`<tr><td>${esc(w.worker)}</td><td>${esc(w.age_s>900&&w.state==='running'?'stalled':w.state)}</td><td>${esc(w.chunk)}</td><td>${esc(w.chunk_done)}/${esc(w.chunk_total)}</td><td>${esc(w.stars_done)}</td><td>${Math.round(w.age_s/60)} min ago</td></tr>`).join('')}</tbody></table>`:'<div class="empty">No workers have reported yet</div>';
+ $('foot').textContent=`Run ${run.run_name||''} · ${fmt(run.n_targets)} targets in ${run.n_chunks} chunks of ${S.config?.chunk_size} · source: NASA TESS public data on AWS (SPOC, TESS-SPOC, QLP) · catalogue cross-match: ExoFOP TOI and CTOI lists, NASA Exoplanet Archive. The page reloads its numbers every two minutes.`;
+}
+async function load(){
+ try{const r=await fetch('stats.json?t='+Date.now(),{cache:'no-store'});if(!r.ok)throw new Error(r.status);S=await r.json();render()}
+ catch(e){if(!S)$('state').textContent='Could not load run data ('+e.message+')'}
+}
+load();setInterval(load,120000);
+let rt;const ro=new ResizeObserver(()=>{clearTimeout(rt);rt=setTimeout(()=>S&&render(),150)});ro.observe(document.body);
+}
+</script>
+</body>
+</html>
